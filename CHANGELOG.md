@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [2.2.0](https://github.com/panva/dpop/compare/v2.1.2...v2.2.0) (2026-12-09)
+
+### Features
+
+* add ES384, ML-DSA-44, RS384, RS512, PS384, and PS512 ([0f59372](https://github.com/panva/dpop/commit/0f59372f39f3dfd8ded3732d31eb76587518a98b))
+
 ## [2.1.2](https://github.com/panva/dpop/compare/v2.1.1...v2.1.2) (2026-08-24)
 
 ### Fixes
