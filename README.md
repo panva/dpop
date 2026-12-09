@@ -21,7 +21,7 @@ import * as DPoP from 'dpop'
 ### DPoP Key Pair generation
 
 ```ts
-const keypair = await DPoP.generateKeyPair('ES256', { extractable: false })
+const keypair = await DPoP.generateKeyPair('ES384', { extractable: false })
 ```
 
 ### AS proof generation
@@ -34,7 +34,7 @@ const proof = await DPoP.generateProof(keypair, 'https://as.example.com/token', 
 ### AS Authorization Code Binding via `dpop_jkt`
 
 ```ts
-const dpop_jkt = await DPoP.calculateThumbprint(keyPair.publicKey)
+const dpop_jkt = await DPoP.calculateThumbprint(keypair.publicKey)
 ```
 
 ### RS proof generation

@@ -36,23 +36,32 @@ function checkRsaKeyAlgorithm(algorithm: RsaKeyAlgorithm) {
   }
 }
 
-function subtleAlgorithm(key: CryptoKey): Algorithm | RsaPssParams | EcdsaParams {
-  switch (key.algorithm.name) {
-    case 'ECDSA':
-      return <EcdsaParams>{ name: key.algorithm.name, hash: 'SHA-256' }
-    case 'RSA-PSS':
+function subtleAlgorithm(
+  key: CryptoKey,
+  alg: JWSAlgorithm,
+): Algorithm | RsaPssParams | EcdsaParams {
+  switch (alg) {
+    case 'ES256':
+      return <EcdsaParams>{ name: 'ECDSA', hash: 'SHA-256' }
+    case 'ES384':
+      return <EcdsaParams>{ name: 'ECDSA', hash: 'SHA-384' }
+    case 'PS256':
+    case 'PS384':
+    case 'PS512':
       checkRsaKeyAlgorithm(<RsaKeyAlgorithm>key.algorithm)
       return <RsaPssParams>{
-        name: key.algorithm.name,
-        saltLength: 256 >> 3,
+        name: 'RSA-PSS',
+        saltLength: Number(alg.slice(2)) / 8,
       }
-    case 'RSASSA-PKCS1-v1_5':
+    case 'RS256':
+    case 'RS384':
+    case 'RS512':
       checkRsaKeyAlgorithm(<RsaKeyAlgorithm>key.algorithm)
-      return { name: key.algorithm.name }
+      return { name: 'RSASSA-PKCS1-v1_5' }
     case 'Ed25519':
-      return { name: key.algorithm.name }
+    case 'ML-DSA-44':
+      return { name: alg }
   }
-  throw new UnsupportedOperationError()
 }
 
 /**
@@ -69,7 +78,9 @@ async function jwt(
     )
   }
   const input = `${b64u(buf(JSON.stringify(header)))}.${b64u(buf(JSON.stringify(claimsSet)))}`
-  const signature = b64u(await crypto.subtle.sign(subtleAlgorithm(key), key, buf(input)))
+  const signature = b64u(
+    await crypto.subtle.sign(subtleAlgorithm(key, header.alg), key, buf(input)),
+  )
   return `${input}.${signature}`
 }
 
@@ -116,11 +127,28 @@ function b64u(input: Uint8Array | ArrayBuffer) {
  * }
  * ```
  *
+ * @example CryptoKey algorithm for the ES384 JWS Algorithm Identifier
+ *
+ * ```ts
+ * interface ES384Algorithm extends EcKeyAlgorithm {
+ *   name: 'ECDSA'
+ *   namedCurve: 'P-384'
+ * }
+ * ```
+ *
  * @example CryptoKey algorithm for the Ed25519 JWS Algorithm Identifier
  *
  * ```ts
  * interface Ed25519Algorithm extends Algorithm {
  *   name: 'Ed25519'
+ * }
+ * ```
+ *
+ * @example CryptoKey algorithm for the ML-DSA-44 JWS Algorithm Identifier
+ *
+ * ```ts
+ * interface MlDsa44Algorithm extends Algorithm {
+ *   name: 'ML-DSA-44'
  * }
  * ```
  *
@@ -133,16 +161,62 @@ function b64u(input: Uint8Array | ArrayBuffer) {
  * }
  * ```
  *
+ * @example CryptoKey algorithm for the PS384 JWS Algorithm Identifier
+ *
+ * ```ts
+ * interface PS384Algorithm extends RsaHashedKeyAlgorithm {
+ *   name: 'RSA-PSS'
+ *   hash: { name: 'SHA-384' }
+ * }
+ * ```
+ *
+ * @example CryptoKey algorithm for the PS512 JWS Algorithm Identifier
+ *
+ * ```ts
+ * interface PS512Algorithm extends RsaHashedKeyAlgorithm {
+ *   name: 'RSA-PSS'
+ *   hash: { name: 'SHA-512' }
+ * }
+ * ```
+ *
  * @example CryptoKey algorithm for the RS256 JWS Algorithm Identifier
  *
  * ```ts
- * interface RS56Algorithm extends RsaHashedKeyAlgorithm {
+ * interface RS256Algorithm extends RsaHashedKeyAlgorithm {
  *   name: 'RSASSA-PKCS1-v1_5'
  *   hash: { name: 'SHA-256' }
  * }
  * ```
+ *
+ * @example CryptoKey algorithm for the RS384 JWS Algorithm Identifier
+ *
+ * ```ts
+ * interface RS384Algorithm extends RsaHashedKeyAlgorithm {
+ *   name: 'RSASSA-PKCS1-v1_5'
+ *   hash: { name: 'SHA-384' }
+ * }
+ * ```
+ *
+ * @example CryptoKey algorithm for the RS512 JWS Algorithm Identifier
+ *
+ * ```ts
+ * interface RS512Algorithm extends RsaHashedKeyAlgorithm {
+ *   name: 'RSASSA-PKCS1-v1_5'
+ *   hash: { name: 'SHA-512' }
+ * }
+ * ```
  */
-export type JWSAlgorithm = 'ES256' | 'Ed25519' | 'RS256' | 'PS256'
+export type JWSAlgorithm =
+  | 'ES256'
+  | 'ES384'
+  | 'Ed25519'
+  | 'ML-DSA-44'
+  | 'RS256'
+  | 'RS384'
+  | 'RS512'
+  | 'PS256'
+  | 'PS384'
+  | 'PS512'
 
 class UnsupportedOperationError extends Error {
   constructor(message?: string) {
@@ -163,24 +237,16 @@ class OperationProcessingError extends Error {
 }
 
 /**
- * Determines an RSASSA-PSS algorithm identifier from CryptoKey instance properties.
+ * Determines an RSA signature algorithm identifier from the key's hash and JWS prefix.
  */
-function psAlg(key: CryptoKey): JWSAlgorithm {
+function rsaAlg(key: CryptoKey, prefix: 'PS' | 'RS'): JWSAlgorithm {
   switch ((<RsaHashedKeyAlgorithm>key.algorithm).hash.name) {
     case 'SHA-256':
-      return 'PS256'
-    default:
-      throw new UnsupportedOperationError('unsupported RsaHashedKeyAlgorithm hash name')
-  }
-}
-
-/**
- * Determines an RSASSA-PKCS1-v1_5 algorithm identifier from CryptoKey instance properties.
- */
-function rsAlg(key: CryptoKey): JWSAlgorithm {
-  switch ((<RsaHashedKeyAlgorithm>key.algorithm).hash.name) {
-    case 'SHA-256':
-      return 'RS256'
+      return `${prefix}256`
+    case 'SHA-384':
+      return `${prefix}384`
+    case 'SHA-512':
+      return `${prefix}512`
     default:
       throw new UnsupportedOperationError('unsupported RsaHashedKeyAlgorithm hash name')
   }
@@ -193,6 +259,8 @@ function esAlg(key: CryptoKey): JWSAlgorithm {
   switch ((<EcKeyAlgorithm>key.algorithm).namedCurve) {
     case 'P-256':
       return 'ES256'
+    case 'P-384':
+      return 'ES384'
     default:
       throw new UnsupportedOperationError('unsupported EcKeyAlgorithm namedCurve')
   }
@@ -204,13 +272,14 @@ function esAlg(key: CryptoKey): JWSAlgorithm {
 function determineJWSAlgorithm(key: CryptoKey) {
   switch (key.algorithm.name) {
     case 'RSA-PSS':
-      return psAlg(key)
+      return rsaAlg(key, 'PS')
     case 'RSASSA-PKCS1-v1_5':
-      return rsAlg(key)
+      return rsaAlg(key, 'RS')
     case 'ECDSA':
       return esAlg(key)
     case 'Ed25519':
-      return 'Ed25519'
+    case 'ML-DSA-44':
+      return key.algorithm.name
     default:
       throw new UnsupportedOperationError('unsupported CryptoKey algorithm name')
   }
@@ -337,7 +406,11 @@ export async function generateProof(
  * Exports an asymmetric crypto key as bare JWK
  */
 async function publicJwk(key: CryptoKey) {
-  const { kty, e, n, x, y, crv } = await crypto.subtle.exportKey('jwk', key)
+  const jwk: JsonWebKey & { pub?: string } = await crypto.subtle.exportKey('jwk', key)
+  const { kty, e, n, x, y, crv, alg, pub } = jwk
+  if (kty === 'AKP') {
+    return { kty, alg, pub }
+  }
   return { kty, crv, e, n, x, y }
 }
 
@@ -346,6 +419,11 @@ export interface GenerateKeyPairOptions {
    * Indicates whether or not the private key may be exported. Default is `false`.
    */
   extractable?: boolean
+
+  /**
+   * For RSA algorithms, the modulus length in bits. Defaults to `2048`.
+   */
+  modulusLength?: number
 }
 
 /**
@@ -365,26 +443,27 @@ export async function generateKeyPair(
 
   switch (alg) {
     case 'PS256':
-      algorithm = {
-        name: 'RSA-PSS',
-        hash: 'SHA-256',
-        modulusLength: 2048,
-        publicExponent: new Uint8Array([0x01, 0x00, 0x01]),
-      }
-      break
+    case 'PS384':
+    case 'PS512':
     case 'RS256':
+    case 'RS384':
+    case 'RS512':
       algorithm = {
-        name: 'RSASSA-PKCS1-v1_5',
-        hash: 'SHA-256',
-        modulusLength: 2048,
+        name: alg.startsWith('PS') ? 'RSA-PSS' : 'RSASSA-PKCS1-v1_5',
+        hash: `SHA-${alg.slice(2)}`,
+        modulusLength: options?.modulusLength ?? 2048,
         publicExponent: new Uint8Array([0x01, 0x00, 0x01]),
       }
       break
     case 'ES256':
       algorithm = { name: 'ECDSA', namedCurve: 'P-256' }
       break
+    case 'ES384':
+      algorithm = { name: 'ECDSA', namedCurve: 'P-384' }
+      break
     case 'Ed25519':
-      algorithm = { name: 'Ed25519' }
+    case 'ML-DSA-44':
+      algorithm = { name: alg }
       break
     default:
       throw new UnsupportedOperationError()
@@ -409,6 +488,9 @@ export async function calculateThumbprint(publicKey: CryptoKey): Promise<string>
   const jwk = await publicJwk(publicKey)
   let components: JsonValue
   switch (jwk.kty) {
+    case 'AKP':
+      components = { alg: jwk.alg, kty: jwk.kty, pub: jwk.pub }
+      break
     case 'EC':
       components = { crv: jwk.crv, kty: jwk.kty, x: jwk.x, y: jwk.y }
       break
